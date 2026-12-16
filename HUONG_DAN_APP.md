@@ -1,6 +1,6 @@
 # Hướng dẫn sửa app Dự Toán – Minh Chương (dành cho ChatGPT / Codex)
 
-> Dán toàn bộ file này vào đầu mỗi cuộc trò chuyện với ChatGPT trước khi nhờ sửa app.
+> Bản giải thích cho người. Bản chỉ dẫn gọn để dán vào ChatGPT nằm ở file `GPT_SUA_APP.md`.
 
 ---
 
