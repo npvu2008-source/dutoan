@@ -3,7 +3,16 @@
 Bản này **chưa chỉ đường**. Nó kiểm tra GPS, rung và việc giữ sáng màn hình trên đồng hồ thật.
 Không dùng dịch vụ trả phí. Tọa độ chỉ hiện trên màn hình, không lưu và không gửi đi.
 
-## Cài lên đồng hồ
+## Cài không cần máy tính
+
+1. Bật Developer Mode trong app Zepp (xem bước 3 bên dưới) khi đồng hồ đang kết nối.
+2. Mở `cai-dat/ma-qr.png` trên một màn hình khác (điện thoại, máy tính bảng, TV).
+3. Zepp > Developer Mode > quét mã.
+
+Gói ghi hạn dùng 172800 (nhiều khả năng là giây, tức 48 giờ). Hết hạn thì chạy lại
+`tools/dong-goi.cjs`; mã QR giữ nguyên. Cách này chưa được thử trên đồng hồ thật.
+
+## Cài bằng máy tính
 
 1. Cài Node.js (bản LTS) từ nodejs.org trên máy tính.
 2. Tải thư mục `amazfit-nav` về, mở Terminal / Command Prompt trong thư mục đó và chạy:
