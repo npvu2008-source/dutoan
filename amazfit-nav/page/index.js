@@ -1,189 +1,124 @@
 import * as hmUI from "@zos/ui";
-import { px } from "@zos/utils";
-import { showToast } from "@zos/interaction";
-import { Geolocation, Vibrator, VIBRATOR_SCENE_DURATION, VIBRATOR_SCENE_STRONG_REMINDER } from "@zos/sensor";
-import {
-  setPageBrightTime,
-  resetPageBrightTime,
-  pauseDropWristScreenOff,
-  resetDropWristScreenOff,
-  pausePalmScreenOff,
-  resetPalmScreenOff,
-  setWakeUpRelaunch,
-} from "@zos/display";
-import { getSystemInfo } from "@zos/settings";
-import { LocalStorage } from "@zos/storage";
-import { addFix, createTracker, formatDuration } from "../utils/tracker";
+import { setPageBrightTime, resetPageBrightTime } from "@zos/display";
+import { push } from "@zos/router";
+import { BasePage } from "@zeppos/zml/base-page";
+import { ask, button, clearTrip, GREEN, GREY, loadTrip, saveTrip, storage, text, WHITE, watchPosition, YELLOW } from "../utils/device";
 
-const MAX_BRIGHT_MS = 2147483000;
-const HEARTBEAT_TICKS = 5;
-const GREEN = 0x35d07f;
-const YELLOW = 0xffc233;
+const LIST_BRIGHT_MS = 120000;
 
-Page({
-  onInit() {
-    this.storage = new LocalStorage();
-    this.geo = new Geolocation();
-    this.vibrator = new Vibrator();
-    this.tracker = createTracker();
-    this.startedAt = Date.now();
-    this.ticks = 0;
-    this.strongNext = false;
+Page(
+  BasePage({
+    state: { widgets: [], position: null, pending: null, busy: false, closed: false },
 
-    // Hệ thống thoát app khoảng 10 giây sau khi tắt màn hình.
-    // So với lần ghi cuối để biết app đã vắng mặt bao lâu.
-    const lastBeat = Number(this.storage.getItem("lastBeat", 0)) || 0;
-    this.awayMs = lastBeat ? this.startedAt - lastBeat : 0;
-    this.launches = (Number(this.storage.getItem("launches", 0)) || 0) + 1;
-    this.storage.setItem("launches", this.launches);
-    this.keepOn = this.storage.getItem("keepOn", "1") !== "0";
+    onInit() {
+      Object.assign(this.state, { widgets: [], position: null, pending: null, busy: false, closed: false });
+      setPageBrightTime({ brightTime: LIST_BRIGHT_MS });
+    },
 
-    setWakeUpRelaunch({ relaunch: true });
-    this.applyKeepOn();
-  },
+    build() {
+      text(90, 30, 300, 44, 32, WHITE, "Dẫn hướng");
+      this.gpsText = text(90, 74, 300, 30, 22, YELLOW, "Đang tìm GPS...");
+      this.statusText = text(60, 106, 360, 62, 22, GREY, "Đang tải điểm đến...");
+      this.gps = watchPosition((position) => {
+        this.state.position = position;
+        this.gpsText.setProperty(hmUI.prop.MORE, { text: "GPS sẵn sàng", color: GREEN });
+        const { pending } = this.state;
+        this.state.pending = null;
+        if (pending) this.startRoute(pending);
+      });
+      this.showPlaces(JSON.parse(storage.getItem("places", "[]")));
+      this.loadPlaces();
+    },
 
-  build() {
-    const { osVersion, firmwareVersion, minAPI } = getSystemInfo();
-    this.text(34, 26, 20, 0x9aa0a6, `OS ${osVersion} · API ${minAPI}`);
-    this.text(60, 26, 20, 0x9aa0a6, `FW ${firmwareVersion}`);
-    this.statusText = this.text(92, 44, 32, YELLOW, "Đang tìm GPS...");
-    this.speedText = this.text(136, 74, 58, 0xffffff, "-- km/h");
-    this.coordText = this.text(212, 30, 22, 0xffffff, "--");
-    this.gpsText = this.text(244, 30, 22, 0xffffff, "");
-    this.sessionText = this.text(276, 30, 22, 0xffffff, "");
+    say(message) {
+      if (!this.state.closed) this.statusText.setProperty(hmUI.prop.TEXT, message);
+    },
 
-    this.button(70, 316, 164, 62, "Rung", () => this.testVibration());
-    this.drawKeepButton();
-    this.button(150, 390, 180, 52, "Đặt lại", () => this.reset());
+    async loadPlaces() {
+      try {
+        const places = await ask(this, "PLACES");
+        if (this.state.closed) return;
+        storage.setItem("places", JSON.stringify(places));
+        // Người dùng có thể đã chọn điểm từ danh sách lưu sẵn trong lúc chờ.
+        if (this.state.busy || this.state.pending) return;
+        this.showPlaces(places);
+        this.say(places.length ? "Chọn điểm đến" : "Thêm điểm đến trong Zepp trên iPhone");
+      } catch (error) {
+        this.say("Chưa nối được iPhone. Hãy mở app Zepp.");
+      }
+    },
 
-    this.onFix = () => {
-      if (this.geo.getStatus() !== "A") return;
-      const lat = Number(this.geo.getLatitude({ format: "DD" }));
-      const lon = Number(this.geo.getLongitude({ format: "DD" }));
-      if (!isFinite(lat) || !isFinite(lon)) return;
-      addFix(this.tracker, { lat, lon, t: Date.now() });
-    };
-    this.geo.start();
-    this.geo.onChange(this.onFix);
+    showList(items) {
+      this.state.widgets.forEach((widget) => hmUI.deleteWidget(widget));
+      this.state.widgets = items.map(({ label, onClick, color }, i) => button(60, 176 + i * 84, 360, 72, label, onClick, color));
+      // Khoảng trống cuối để cuộn hết danh sách trên màn hình tròn.
+      this.state.widgets.push(text(60, 176 + items.length * 84, 360, 90, 20, GREY, "© OpenStreetMap"));
+    },
 
-    this.timer = setInterval(() => this.tick(), 1000);
-    this.render();
-  },
+    showPlaces(places) {
+      const items = places.map((place) => ({ label: place.name.slice(0, 44), onClick: () => this.choose(place) }));
+      const trip = loadTrip();
+      if (trip) items.unshift({ label: `Tiếp tục: ${trip.place.name}`.slice(0, 44), color: 0x14785a, onClick: () => push({ url: "page/nav" }) });
+      items.push({ label: "Tải lại", onClick: () => { this.say("Đang tải..."); this.loadPlaces(); } });
+      this.showList(items);
+    },
 
-  text(y, h, size, color, text) {
-    return hmUI.createWidget(hmUI.widget.TEXT, {
-      x: px(50),
-      y: px(y),
-      w: px(380),
-      h: px(h),
-      color,
-      text_size: px(size),
-      align_h: hmUI.align.CENTER_H,
-      align_v: hmUI.align.CENTER_V,
-      text,
-    });
-  },
+    async choose(place) {
+      if (this.state.busy) return;
+      if (place.lat !== undefined) return this.startRoute(place);
+      this.state.busy = true;
+      this.say("Đang tìm địa chỉ...");
+      try {
+        const found = await ask(this, "SEARCH", { query: place.query, near: this.state.position });
+        if (this.state.closed) return;
+        if (!found.length) {
+          this.say("Không thấy địa chỉ. Hãy nhập rõ hơn hoặc dùng tọa độ.");
+          return;
+        }
+        this.say("Chọn đúng địa chỉ");
+        const items = found.map((spot) => ({
+          label: spot.label,
+          onClick: () => {
+            if (this.state.busy) return;
+            ask(this, "SAVE_COORDS", { query: place.query, lat: spot.lat, lon: spot.lon }).catch(() => {});
+            this.startRoute({ ...place, lat: spot.lat, lon: spot.lon });
+          },
+        }));
+        items.push({ label: "Quay lại", onClick: () => this.loadPlaces() });
+        this.showList(items);
+      } catch (error) {
+        this.say(`Lỗi tìm địa chỉ: ${error.message}`);
+      } finally {
+        this.state.busy = false;
+      }
+    },
 
-  button(x, y, w, h, text, onClick) {
-    return hmUI.createWidget(hmUI.widget.BUTTON, {
-      x: px(x),
-      y: px(y),
-      w: px(w),
-      h: px(h),
-      radius: px(26),
-      normal_color: 0x2a2d31,
-      press_color: 0x50555c,
-      text_size: px(24),
-      color: 0xffffff,
-      text,
-      click_func: onClick,
-    });
-  },
+    async startRoute(place) {
+      if (this.state.busy) return;
+      if (!this.state.position) {
+        this.state.pending = place;
+        this.say("Chờ GPS, hãy ra chỗ thoáng...");
+        return;
+      }
+      this.state.busy = true;
+      this.say(`Đang tìm đường tới ${place.name}...`);
+      try {
+        const route = await ask(this, "ROUTE", { from: this.state.position, to: place });
+        if (this.state.closed) return;
+        clearTrip();
+        saveTrip(place, route);
+        push({ url: "page/nav" });
+      } catch (error) {
+        this.say(`Không tìm được đường: ${error.message}`);
+      } finally {
+        this.state.busy = false;
+      }
+    },
 
-  tick() {
-    this.ticks += 1;
-    if (this.ticks % HEARTBEAT_TICKS === 0) this.storage.setItem("lastBeat", Date.now());
-    this.render();
-  },
-
-  render() {
-    const { tracker } = this;
-    const now = Date.now();
-    const age = tracker.last ? now - tracker.last.t : 0;
-    const live = this.geo.getStatus() === "A";
-    this.statusText.setProperty(hmUI.prop.MORE, {
-      text: live ? "GPS: có tín hiệu" : tracker.last ? "GPS: mất tín hiệu" : "Đang tìm GPS...",
-      color: live ? GREEN : YELLOW,
-    });
-    this.setText(this.speedText, tracker.count > 1 && age < 5000 ? `${Math.round(tracker.speedKmh)} km/h` : "-- km/h");
-    this.setText(this.coordText, tracker.last ? `${tracker.last.lat.toFixed(5)}, ${tracker.last.lon.toFixed(5)}` : "--");
-    this.setText(
-      this.gpsText,
-      `Điểm ${tracker.count} · cách ${formatDuration(age)} · max ${formatDuration(Math.max(tracker.maxGapMs, age))}`,
-    );
-    this.setText(
-      this.sessionText,
-      `Chạy ${formatDuration(now - this.startedAt)} · mở ${this.launches} · vắng ${formatDuration(this.awayMs)}`,
-    );
-  },
-
-  setText(widget, text) {
-    widget.setProperty(hmUI.prop.TEXT, text);
-  },
-
-  testVibration() {
-    // Bấm luân phiên hai kiểu để so sánh kiểu nào dễ nhận ra hơn khi đi xe máy.
-    this.vibrator.stop();
-    this.vibrator.start({ mode: this.strongNext ? VIBRATOR_SCENE_STRONG_REMINDER : VIBRATOR_SCENE_DURATION });
-    showToast({ content: this.strongNext ? "Kiểu 2: nhắc mạnh" : "Kiểu 1: rung dài" });
-    this.strongNext = !this.strongNext;
-  },
-
-  drawKeepButton() {
-    if (this.keepButton) hmUI.deleteWidget(this.keepButton);
-    const label = this.keepOn ? "Sáng: BẬT" : "Sáng: TẮT";
-    this.keepButton = this.button(246, 316, 164, 62, label, () => this.toggleKeepOn());
-  },
-
-  applyKeepOn() {
-    if (this.keepOn) {
-      setPageBrightTime({ brightTime: MAX_BRIGHT_MS });
-      pauseDropWristScreenOff({ duration: 0 });
-      pausePalmScreenOff({ duration: 0 });
-    } else {
-      this.releaseScreen();
-    }
-  },
-
-  releaseScreen() {
-    resetPageBrightTime();
-    resetDropWristScreenOff();
-    resetPalmScreenOff();
-  },
-
-  toggleKeepOn() {
-    this.keepOn = !this.keepOn;
-    this.storage.setItem("keepOn", this.keepOn ? "1" : "0");
-    this.applyKeepOn();
-    this.drawKeepButton();
-  },
-
-  reset() {
-    this.tracker = createTracker();
-    this.startedAt = Date.now();
-    this.awayMs = 0;
-    this.launches = 1;
-    this.storage.setItem("launches", 1);
-    this.storage.setItem("lastBeat", this.startedAt);
-    this.render();
-  },
-
-  onDestroy() {
-    if (this.timer) clearInterval(this.timer);
-    this.storage.setItem("lastBeat", Date.now());
-    if (this.onFix) this.geo.offChange(this.onFix);
-    this.geo.stop();
-    this.vibrator.stop();
-    this.releaseScreen();
-  },
-});
+    onDestroy() {
+      this.state.closed = true;
+      if (this.gps) this.gps.stop();
+      resetPageBrightTime();
+    },
+  }),
+);

@@ -1,51 +1,43 @@
-# Dẫn hướng cho Amazfit GTR 4: bản thử số 1
+# Dẫn hướng xe máy cho Amazfit GTR 4 (bản 0.2)
 
-Bản này **chưa chỉ đường**. Nó kiểm tra GPS, rung và việc giữ sáng màn hình trên đồng hồ thật.
-Không dùng dịch vụ trả phí. Tọa độ chỉ hiện trên màn hình, không lưu và không gửi đi.
+App trên đồng hồ: mũi tên rẽ, khoảng cách, tên đường, rung trước ngã rẽ, tự tìm lại đường khi đi lệch.
+iPhone chỉ cần app Zepp. Bản đồ OpenStreetMap, không cần khóa API, không mất phí.
 
-## Cài không cần máy tính
+**Trạng thái:** đã chạy với đồng hồ giả lập và dữ liệu đường thật, **chưa chạy trên đồng hồ thật**.
 
-1. Bật Developer Mode trong app Zepp (xem bước 3 bên dưới) khi đồng hồ đang kết nối.
-2. Mở `cai-dat/ma-qr.png` trên một màn hình khác (điện thoại, máy tính bảng, TV).
-3. Zepp > Developer Mode > quét mã.
+## Dùng
 
-Gói ghi hạn dùng 172800 (nhiều khả năng là giây, tức 48 giờ). Hết hạn thì chạy lại
-`tools/dong-goi.cjs`; mã QR giữ nguyên. Cách này chưa được thử trên đồng hồ thật.
+1. Trong Zepp, mở trang cài đặt của app **Dan Huong**, bấm **+ Thêm điểm đến**. Nhận các dạng:
+   - `Bến Nhà Rồng, Thành phố Hồ Chí Minh`
+   - `Công trình = 10.7725, 106.6980` (tên riêng = tọa độ hoặc địa chỉ)
+   - link Google Maps đầy đủ có tọa độ; không nhận link rút gọn `maps.app.goo.gl`
+2. Trên đồng hồ, mở app, chờ GPS, chọn điểm đến.
 
-## Cài bằng máy tính
+| Rung | Ý nghĩa |
+|---|---|
+| 1 nhịp ngắn | Còn khoảng 200 m tới ngã rẽ, hoặc đang đi lệch |
+| 1 nhịp dài | Sắp rẽ trái (khoảng 50 m) |
+| 2 nhịp dài | Sắp rẽ phải (khoảng 50 m) |
+| 3 nhịp dài | Vòng xoay, quay đầu hoặc đã đến nơi |
 
-1. Cài Node.js (bản LTS) từ nodejs.org trên máy tính.
-2. Tải thư mục `amazfit-nav` về, mở Terminal / Command Prompt trong thư mục đó và chạy:
+Cần iPhone có mạng khi tìm địa chỉ, tìm đường và tìm lại đường. Đang đi đúng đường thì không cần.
 
-   ```
-   npm install -g @zeppos/zeus-cli
-   zeus login
-   zeus preview
-   ```
+## Cài
 
-   Đăng nhập đúng tài khoản Zepp đang dùng trên iPhone. Nếu được hỏi, chọn GTR 4.
-3. Trên iPhone, mở app Zepp > Hồ sơ > thiết bị GTR 4 > kéo xuống cuối > Developer Mode.
-   Nếu không thấy mục này: Hồ sơ > Cài đặt > Giới thiệu, chạm 7 lần vào biểu tượng Zepp.
-   Vị trí có thể khác tùy phiên bản app.
-4. Quét mã QR hiện trên máy tính, rồi mở app **Dan Huong** trên đồng hồ.
+- `cai-dat/dan-huong-gtr4-store.zab`: nộp lên cửa hàng Zepp (developer.zepp.com). Dành cho iPhone không có Developer Mode.
+- `cai-dat/ma-qr.png`: quét trong Zepp > Developer Mode. Gói `.zpk` có hạn dùng, nhiều khả năng 48 giờ từ lúc đóng gói.
 
-## Thử nghiệm
+## Giới hạn
 
-Bấm nút khi đang dừng xe. Bấm **Đặt lại** trước mỗi lượt thử.
+- Không có kẹt xe, giọng nói hay nền bản đồ. Dữ liệu ngõ hẻm, đường cấm có thể thiếu hoặc cũ.
+- Màn hình phải sáng suốt chuyến đi nên tốn pin.
+- Máy chủ Valhalla và Nominatim là dịch vụ công cộng, dùng hợp lý, có thể chậm hoặc ngừng.
+  Điểm đi và điểm đến được gửi tới hai máy chủ này.
 
-| Lượt | Cách thử | Cần ghi lại |
-|---|---|---|
-| 1 | Đứng ngoài trời thoáng | Mất bao lâu mới có tín hiệu GPS |
-| 2 | Bấm **Rung** hai lần khi xe đang nổ máy | Kiểu 1 hay kiểu 2 dễ nhận ra hơn |
-| 3 | **Sáng: BẬT**, chạy xe 10-15 phút | Dòng `Điểm`, `max`, `mở`, `vắng`, và % pin trước/sau |
-| 4 | **Sáng: TẮT**, để màn hình tắt 1 phút rồi bật lại | `mở` có tăng không, `vắng` bao lâu |
-
-- `max`: khoảng ngắt GPS dài nhất kể từ điểm đầu tiên. Khi đứng yên số này có thể tăng dù GPS không lỗi.
-- `mở`: số lần app được mở. Tăng khi bạn không tự thoát nghĩa là hệ thống đã đóng app.
-- `vắng`: thời gian app không chạy trước lần mở này.
-
-## Kiểm thử phần tính toán
+## Phát triển
 
 ```
+npm install
 npm test
+npm run dong-goi
 ```

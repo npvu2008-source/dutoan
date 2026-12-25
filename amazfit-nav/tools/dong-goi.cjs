@@ -1,5 +1,6 @@
-// Đóng gói bản cài thử cho GTR 4 (chế độ preview, có hạn dùng ghi trong gói).
-// Chạy: NODE_PATH=<thư mục node_modules có @zeppos/zeus-cli> node tools/dong-goi.cjs
+// Đóng gói cho GTR 4. Chạy: npm install && npm run dong-goi
+// Tạo cai-dat/dan-huong-gtr4.zpk (cài thử qua Developer Mode, có hạn dùng)
+// và cai-dat/dan-huong-gtr4-store.zab (nộp lên cửa hàng Zepp).
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -10,15 +11,16 @@ const JSZip = zeusRequire("jszip");
 
 const GTR4_SOURCES = [7930112, 7930113, 7864577];
 const project = path.resolve(__dirname, "..");
-const output = path.join(project, "cai-dat", "dan-huong-gtr4.zpk");
+const outputDir = path.join(project, "cai-dat");
 
-async function main() {
+async function build(mode) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "amazfit-nav-"));
-  for (const name of ["app.js", "app.json", "assets", "page", "utils"]) {
+  for (const name of ["app.js", "app.json", "assets", "page", "utils", "app-side", "setting", "package.json"]) {
     fs.cpSync(path.join(project, name), path.join(work, name), { recursive: true });
   }
+  fs.symlinkSync(path.join(project, "node_modules"), path.join(work, "node_modules"), "junction");
   await start({
-    path: work, buildMode: "preview", targets: [], sources: GTR4_SOURCES,
+    path: work, buildMode: mode, targets: [], sources: GTR4_SOURCES,
     jsc: "bin", png2vg: true, resize: true, prune: false, compress: false, ip: false,
   });
   const dist = path.join(work, "dist");
@@ -29,11 +31,19 @@ async function main() {
   const zpk = await zab.file(names[0]).async("nodebuffer");
   const device = await JSZip.loadAsync(await (await JSZip.loadAsync(zpk)).file("device.zip").async("nodebuffer"));
   const manifest = JSON.parse(await device.file("app.json").async("string"));
-  if (manifest.packageInfo.mode !== "preview") throw new Error("Gói không ở chế độ preview");
+  if (manifest.packageInfo.mode !== mode) throw new Error(`Gói không ở chế độ ${mode}`);
   if (!manifest.platforms.some((p) => p.deviceSource === GTR4_SOURCES[0])) throw new Error("Gói thiếu mã GTR 4");
-  fs.mkdirSync(path.dirname(output), { recursive: true });
-  fs.writeFileSync(output, zpk);
-  console.log(output, zpk.length, JSON.stringify(manifest.packageInfo), Object.keys(device.files).join(" "));
+  fs.mkdirSync(outputDir, { recursive: true });
+  const [name, data] = mode === "preview"
+    ? ["dan-huong-gtr4.zpk", zpk]
+    : ["dan-huong-gtr4-store.zab", fs.readFileSync(path.join(dist, zabName))];
+  fs.writeFileSync(path.join(outputDir, name), data);
+  console.log(name, data.length, JSON.stringify(manifest.packageInfo), Object.keys(device.files).join(" "));
+}
+
+async function main() {
+  await build("preview");
+  await build("production");
 }
 
 main().then(() => process.exit(0), (error) => { console.error(error); process.exit(1); });

@@ -1,7 +1,16 @@
 {
   "name": "amazfit-nav",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test test/tracker.test.js" }
+  "scripts": {
+    "test": "node --test test/nav.test.js",
+    "dong-goi": "node tools/dong-goi.cjs"
+  },
+  "dependencies": {
+    "@zeppos/zml": "0.0.27"
+  },
+  "devDependencies": {
+    "@zeppos/zeus-cli": "1.10.3"
+  }
 }
